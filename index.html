@@ -25,8 +25,28 @@
     </div>
   </div>
 
-  <!-- top-right: selected character -->
-  <div class="hud tr card" id="charCard" hidden>
+  <!-- top-right column: study timer + selected character -->
+  <div class="hud tr">
+  <div class="study" id="study">
+    <div class="study-head">
+      <span>STUDY</span>
+      <span class="study-icons">
+        <button id="stSound" title="Chime on/off" aria-label="Chime on/off">♪</button>
+        <button id="stToggle" title="Minimize" aria-label="Minimize">▾</button>
+      </span>
+    </div>
+    <div class="study-body">
+      <div class="st-mode" id="stMode">FOCUS</div>
+      <div class="st-time" id="stTime">25:00</div>
+      <div class="st-dots" id="stDots"><i></i><i></i><i></i><i></i></div>
+      <div class="st-btns">
+        <button id="stStart" class="primary">START</button>
+        <button id="stReset">RESET</button>
+        <button id="stSkip">SKIP</button>
+      </div>
+    </div>
+  </div>
+  <div class="card" id="charCard" hidden>
     <div class="card-head"><span>MEMBER</span><button id="ccClose" aria-label="Close">✕</button></div>
     <h2 id="ccName"></h2>
     <p id="ccMagic"></p>
@@ -34,6 +54,7 @@
       <button id="ccMagicBtn">MAGIC ✦</button>
       <button id="ccFly" hidden>FLY</button>
     </div>
+  </div>
   </div>
 
   <!-- bottom: roster + hints -->
@@ -67,5 +88,6 @@
   <script src="js/scenes.js"></script>
   <script src="js/main.js"></script>
   <script src="js/music.js"></script>
+  <script src="js/study.js"></script>
 </body>
 </html>

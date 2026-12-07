@@ -8,6 +8,7 @@ An unofficial pixel-art Fairy Tail fan playground.
 - Members: Natsu, Lucy, Gray, Erza, Jellal, Wendy, Happy & Carla (both can walk or fly)
 - Click a member, walk with arrow keys, **Space** = magic, **F** = fly, click anywhere to toss hearts
 - iPod-style player for the openings/endings (YouTube)
+- STUDY pomodoro timer: 25 min focus, 5 min breaks, 15 min long break after 4 sessions
 
 ## Adding songs
 14 openings/endings are already set up in `js/music.js` (official uploads, each with a backup video).
