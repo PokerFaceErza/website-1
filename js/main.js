@@ -1,0 +1,301 @@
+// ============ Game loop, characters, input, UI ============
+const canvas = document.getElementById("world");
+const ctx = canvas.getContext("2d");
+let S = 1, offX = 0, offY = 0, visL = 0, visR = VW;
+
+const state = {
+  scene: localStorage.getItem("ft-scene") || "guild",
+  todMode: localStorage.getItem("ft-tod") || "auto",
+  tod: "day",
+  bg: null,
+  bgKey: "",
+  selected: null,
+  keys: {},
+  particles: [],
+  bubbles: [],
+};
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr;
+  canvas.style.width = innerWidth + "px"; canvas.style.height = innerHeight + "px";
+  S = Math.max(canvas.width / VW, canvas.height / VH);
+  offX = (canvas.width - VW * S) / 2; offY = (canvas.height - VH * S) / 2;
+  visL = Math.max(0, -offX / S) + 8; visR = Math.min(VW, (canvas.width - offX) / S) - 8;
+}
+addEventListener("resize", resize); resize();
+
+// ---------- Characters ----------
+const actors = CHARACTERS.map((ch, i) => ({
+  ch,
+  x: 40 + i * 30 + Math.random() * 10,
+  y: GROUND_TOP + 6 + Math.random() * (GROUND_BOT - GROUND_TOP - 8),
+  alt: ch.canFly ? 26 + Math.random() * 20 : 0,
+  flying: !!ch.canFly && i % 2 === 0,
+  facing: Math.random() < 0.5 ? 1 : -1,
+  frame: 0, ft: 0, moving: false,
+  target: null, wait: Math.random() * 3000,
+  jump: 0,
+}));
+
+function selectActor(a) {
+  state.selected = a;
+  document.querySelectorAll(".roster button").forEach((b) => b.classList.toggle("on", b.dataset.id === a?.ch.id));
+  const card = document.getElementById("charCard");
+  if (!a) { card.hidden = true; return; }
+  card.hidden = false;
+  card.style.setProperty("--c", a.ch.color);
+  document.getElementById("ccName").textContent = a.ch.name;
+  document.getElementById("ccMagic").textContent = a.ch.magic;
+  const flyBtn = document.getElementById("ccFly");
+  flyBtn.hidden = !a.ch.canFly;
+  flyBtn.textContent = a.flying ? "WALK" : "FLY";
+  a.jump = 1;
+}
+
+function toggleFly(a) {
+  if (!a || !a.ch.canFly) return;
+  a.flying = !a.flying;
+  if (a.flying && a.alt < 20) a.alt = 28;
+  document.getElementById("ccFly").textContent = a.flying ? "WALK" : "FLY";
+}
+
+// ---------- Magic & particles ----------
+function spawn(p) { state.particles.push(Object.assign({ life: 1000, age: 0, vx: 0, vy: 0, g: 0, size: 2 }, p)); }
+
+function castMagic(a) {
+  if (!a) return;
+  const fx = a.ch.fx, dir = a.facing, x = a.x + dir * 8, y = a.y - 14 - a.alt;
+  state.bubbles.push({ a, text: a.ch.quote, age: 0, life: 2200 });
+  for (let i = 0; i < 26; i++) {
+    const sp = 0.6 + Math.random() * 1.6;
+    if (fx === "fire") spawn({ x, y, vx: dir * sp * 1.6, vy: (Math.random() - 0.5) * 0.8, color: ["#ffe066", "#ff8a2b", "#ff3d2e"][i % 3], size: 2 + (i % 3), life: 700 });
+    if (fx === "ice") spawn({ x, y, vx: dir * sp * 1.4, vy: (Math.random() - 0.5) * 0.6, color: ["#ffffff", "#9ff0ff", "#5fc8ff"][i % 3], size: 2, shape: "shard", life: 900 });
+    if (fx === "stars") spawn({ x, y: y - 6, vx: (Math.random() - 0.5) * 2, vy: -Math.random() * 1.8, g: 0.03, color: ["#ffd23a", "#fff6c8"][i % 2], shape: "star", life: 1100 });
+    if (fx === "swords") { const a2 = (i / 26) * Math.PI * 2; spawn({ x: a.x + Math.cos(a2) * 18, y: y + Math.sin(a2) * 10, vx: Math.cos(a2) * 0.4, vy: Math.sin(a2) * 0.3, color: "#e8eef6", shape: "sword", life: 1000 }); }
+    if (fx === "meteor") spawn({ x: a.x - dir * 10 + i * 2 * dir, y: y - 40 + i, vx: dir * 2.4, vy: 1.2, color: ["#fff6c8", "#ffd23a", "#8fb0ff"][i % 3], size: 2, life: 600 });
+    if (fx === "wind") { const a2 = i * 0.5; spawn({ x: x + Math.cos(a2) * 4, y: y + Math.sin(a2) * 4, vx: dir * (0.8 + Math.cos(a2)), vy: Math.sin(a2) * 0.8, color: ["#e6fff8", "#9ff0d8"][i % 2], size: 2, life: 900 }); }
+    if (fx === "fish" && i < 6) spawn({ x, y, vx: (Math.random() - 0.5) * 2, vy: -1.5 - Math.random(), g: 0.05, shape: "fish", life: 1400 });
+    if (fx === "sparkle") spawn({ x, y, vx: (Math.random() - 0.5) * 1.8, vy: (Math.random() - 0.5) * 1.8, color: ["#ffb3c8", "#ffffff", "#ff8fb6"][i % 3], shape: "star", life: 900 });
+  }
+  a.jump = 1;
+}
+
+function tossHearts(x, y) {
+  for (let i = 0; i < 5; i++) spawn({ x: x + (Math.random() - 0.5) * 10, y, vx: (Math.random() - 0.5) * 0.8, vy: -0.6 - Math.random() * 0.8, shape: "heart", color: ["#ff4f8b", "#ff8fb6", "#ffffff"][i % 3], life: 1400 });
+}
+
+const HEART = ["01010", "11111", "11111", "01110", "00100"];
+function drawParticle(c, p) {
+  const k = 1 - p.age / p.life;
+  c.globalAlpha = Math.min(1, k * 1.6);
+  const x = Math.round(p.x), y = Math.round(p.y);
+  if (p.shape === "heart") HEART.forEach((row, ry) => [...row].forEach((v, rx) => v === "1" && rect(c, x + rx, y + ry, 1, 1, p.color)));
+  else if (p.shape === "star") { rect(c, x, y - 1, 1, 3, p.color); rect(c, x - 1, y, 3, 1, p.color); }
+  else if (p.shape === "shard") { rect(c, x, y, 3, 1, p.color); rect(c, x + 1, y - 1, 1, 3, "#ffffff"); }
+  else if (p.shape === "sword") { rect(c, x, y - 4, 1, 7, p.color); rect(c, x - 1, y + 1, 3, 1, "#d8b04a"); }
+  else if (p.shape === "fish") { rect(c, x, y, 5, 3, "#7fc8ff"); rect(c, x + 5, y - 1, 2, 5, "#5fa8e8"); rect(c, x + 1, y + 1, 1, 1, "#1b1030"); }
+  else rect(c, x, y, p.size, p.size, p.color);
+  c.globalAlpha = 1;
+}
+
+// ---------- Update ----------
+function walkBounds() { return SCENES[state.scene].walk; }
+// keep wandering members out from under the music player
+function wanderR() { const ip = document.getElementById("ipod").getBoundingClientRect(); const dpr = window.devicePixelRatio || 1; return Math.max(visL + 60, Math.min(visR, (ip.left * dpr - offX) / S - 14)); }
+
+function updateActor(a, dt, t) {
+  const [yTop, yBot] = walkBounds();
+  const sp = 0.045 * a.ch.speed * dt;
+  let dx = 0, dy = 0, dAlt = 0;
+  if (a === state.selected && (state.keys.ArrowLeft || state.keys.ArrowRight || state.keys.ArrowUp || state.keys.ArrowDown)) {
+    a.target = null;
+    if (state.keys.ArrowLeft) dx -= sp;
+    if (state.keys.ArrowRight) dx += sp;
+    if (a.flying) { if (state.keys.ArrowUp) dAlt += sp; if (state.keys.ArrowDown) dAlt -= sp; }
+    else { if (state.keys.ArrowUp) dy -= sp * 0.6; if (state.keys.ArrowDown) dy += sp * 0.6; }
+  } else if (a.target) {
+    const tx = a.target[0] - a.x, ty = a.target[1] - a.y, dist = Math.hypot(tx, ty);
+    if (dist < 1.5) { a.target = null; a.wait = 1500 + Math.random() * 4000; }
+    else { dx = (tx / dist) * sp; dy = (ty / dist) * sp * 0.7; }
+  } else if (a !== state.selected) {
+    a.wait -= dt;
+    if (a.wait <= 0) a.target = [visL + Math.random() * (wanderR() - visL), yTop + 4 + Math.random() * (yBot - yTop - 4)];
+  }
+  a.x = Math.max(visL, Math.min(visR, a.x + dx));
+  a.y = Math.max(yTop, Math.min(yBot, a.y + dy));
+  if (a.flying) a.alt = Math.max(10, Math.min(110, a.alt + dAlt));
+  else a.alt = Math.max(0, a.alt - dt * 0.08);
+  if (dx) a.facing = dx > 0 ? 1 : -1;
+  a.moving = !!(dx || dy || dAlt);
+  if (a.moving) { a.ft += dt; if (a.ft > 140) { a.ft = 0; a.frame = (a.frame + 1) % 4; } }
+  else a.frame = 0;
+  if (a.jump > 0) a.jump = Math.max(0, a.jump - dt / 400);
+}
+
+function update(dt, t) {
+  actors.forEach((a) => updateActor(a, dt, t));
+  state.particles.forEach((p) => { p.age += dt; p.vy += p.g * dt / 16; p.x += p.vx * dt / 16; p.y += p.vy * dt / 16; });
+  state.particles = state.particles.filter((p) => p.age < p.life);
+  state.bubbles.forEach((b) => (b.age += dt));
+  state.bubbles = state.bubbles.filter((b) => b.age < b.life);
+}
+
+// ---------- Render ----------
+function actorDrawPos(a, t) {
+  const bob = a.flying ? Math.sin(t / 260 + a.x) * 2 : 0;
+  const hop = Math.sin(a.jump * Math.PI) * 6;
+  return { x: Math.round(a.x - SPR_W / 2), y: Math.round(a.y - SPR_H + 3 - a.alt - bob - hop) };
+}
+
+function drawSigns(t) {
+  const signs = SCENES[state.scene].signs;
+  signs.forEach((s) => {
+    const fs = s.size * S * 1.0;
+    ctx.font = `${fs}px "Press Start 2P", monospace`;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.shadowColor = s.glow; ctx.shadowBlur = 12 * (S / 3);
+    ctx.fillStyle = s.color;
+    if (s.arc) {
+      const letters = [...s.text], spacing = s.size * 1.25;
+      letters.forEach((L, i) => {
+        const k = i - (letters.length - 1) / 2;
+        const lx = s.x + k * spacing, ly = s.y + Math.pow(k, 2) * 0.35 + Math.sin(t / 500 + i * 0.6) * 1.5;
+        ctx.fillText(L, offX + lx * S, offY + ly * S);
+      });
+    } else ctx.fillText(s.text, offX + s.x * S, offY + s.y * S);
+    ctx.shadowBlur = 0;
+  });
+}
+
+function drawBubbles() {
+  state.bubbles.forEach((b) => {
+    const a = b.a, p = actorDrawPos(a, performance.now());
+    const fs = Math.max(9, 3.2 * S);
+    ctx.font = `${fs}px "Press Start 2P", monospace`;
+    const w = ctx.measureText(b.text).width + fs * 1.4, h = fs * 2.2;
+    const cx = offX + a.x * S, cy = offY + (p.y - 4) * S - h;
+    ctx.globalAlpha = Math.min(1, (b.life - b.age) / 300);
+    ctx.fillStyle = "#fff"; ctx.strokeStyle = "#1a0f2e"; ctx.lineWidth = Math.max(2, S * 0.6);
+    ctx.fillRect(cx - w / 2, cy, w, h); ctx.strokeRect(cx - w / 2, cy, w, h);
+    ctx.fillRect(cx - S, cy + h - 1, S * 2, S * 2);
+    ctx.fillStyle = "#1a0f2e"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(b.text, cx, cy + h / 2 + 1);
+    ctx.globalAlpha = 1;
+  });
+}
+
+function render(t) {
+  const key = state.scene + "|" + state.tod;
+  if (key !== state.bgKey) { state.bg = buildBackground(state.scene, state.tod); state.bgKey = key; }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = "#0b0720"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.setTransform(S, 0, 0, S, offX, offY);
+  ctx.drawImage(state.bg, 0, 0);
+  drawSceneFx(ctx, state.scene, state.tod, t);
+  // characters sorted by depth
+  const sorted = [...actors].sort((a, b) => a.y - b.y);
+  sorted.forEach((a) => {
+    // shadow
+    const sw = a.ch.cat ? 8 : 10, k = Math.max(0.4, 1 - a.alt / 120);
+    ctx.globalAlpha = 0.28 * k; rect(ctx, a.x - sw * k / 2, a.y + 2, sw * k, 2, "#000"); ctx.globalAlpha = 1;
+    const spr = getSprite(a.ch, a.frame, a.flying, t);
+    const p = actorDrawPos(a, t);
+    if (a.facing < 0) { ctx.save(); ctx.translate(p.x + SPR_W, p.y); ctx.scale(-1, 1); ctx.drawImage(spr, 0, 0); ctx.restore(); }
+    else ctx.drawImage(spr, p.x, p.y);
+    if (a === state.selected) {
+      const ay = p.y - 4 + Math.sin(t / 180) * 1.5;
+      rect(ctx, a.x - 2, ay, 5, 1, a.ch.color); rect(ctx, a.x - 1, ay + 1, 3, 1, a.ch.color); rect(ctx, a.x, ay + 2, 1, 1, a.ch.color);
+    }
+  });
+  state.particles.forEach((p) => drawParticle(ctx, p));
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  drawSigns(t);
+  drawBubbles();
+}
+
+let last = performance.now();
+function loop(t) {
+  const dt = Math.min(50, t - last); last = t;
+  update(dt, t); render(t);
+  requestAnimationFrame(loop);
+}
+
+// ---------- Input ----------
+function toWorld(e) {
+  const dpr = window.devicePixelRatio || 1;
+  return [(e.clientX * dpr - offX) / S, (e.clientY * dpr - offY) / S];
+}
+function hitActor(wx, wy) {
+  const t = performance.now();
+  return [...actors].sort((a, b) => b.y - a.y).find((a) => {
+    const p = actorDrawPos(a, t);
+    return wx >= p.x + 4 && wx <= p.x + SPR_W - 4 && wy >= p.y + 2 && wy <= p.y + SPR_H;
+  });
+}
+canvas.addEventListener("pointerdown", (e) => {
+  const [wx, wy] = toWorld(e);
+  const hit = hitActor(wx, wy);
+  if (hit) { selectActor(hit); tossHearts(hit.x, hit.y - 30 - hit.alt); return; }
+  tossHearts(wx, wy);
+  const sel = state.selected, [yTop, yBot] = walkBounds();
+  if (sel && wy > yTop - 30) sel.target = [Math.max(visL, Math.min(visR, wx)), Math.max(yTop, Math.min(yBot, wy))];
+});
+addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.key.startsWith("Arrow")) { state.keys[e.key] = true; e.preventDefault(); if (!state.selected) selectActor(actors[0]); }
+  if (e.code === "Space") { e.preventDefault(); castMagic(state.selected); }
+  if (e.key === "f" || e.key === "F") toggleFly(state.selected);
+  if (e.key === "Tab") { e.preventDefault(); const i = actors.indexOf(state.selected); selectActor(actors[(i + 1) % actors.length]); }
+});
+addEventListener("keyup", (e) => (state.keys[e.key] = false));
+addEventListener("blur", () => (state.keys = {}));
+
+// ---------- UI: roster ----------
+const roster = document.getElementById("roster");
+actors.forEach((a) => {
+  const b = document.createElement("button");
+  b.dataset.id = a.ch.id; b.title = a.ch.name;
+  b.style.setProperty("--c", a.ch.color);
+  b.appendChild(makeIcon(a.ch));
+  b.addEventListener("click", () => selectActor(a));
+  roster.appendChild(b);
+});
+document.getElementById("ccMagicBtn").onclick = () => castMagic(state.selected);
+document.getElementById("ccFly").onclick = () => toggleFly(state.selected);
+document.getElementById("ccClose").onclick = () => selectActor(null);
+
+// ---------- UI: scenes ----------
+document.querySelectorAll("[data-scene]").forEach((b) => {
+  b.addEventListener("click", () => setScene(b.dataset.scene));
+});
+function setScene(id) {
+  state.scene = id; localStorage.setItem("ft-scene", id);
+  document.querySelectorAll("[data-scene]").forEach((b) => b.classList.toggle("on", b.dataset.scene === id));
+  const [yTop, yBot] = walkBounds();
+  actors.forEach((a) => (a.y = Math.max(yTop, Math.min(yBot, a.y))));
+  const fl = document.getElementById("flash"); fl.classList.remove("go"); void fl.offsetWidth; fl.classList.add("go");
+}
+
+// ---------- UI: time of day + local clock ----------
+function autoTod(h) { return h >= 5 && h < 8 ? "dawn" : h >= 8 && h < 17 ? "day" : h >= 17 && h < 20 ? "dusk" : "night"; }
+document.querySelectorAll("[data-tod]").forEach((b) => b.addEventListener("click", () => { state.todMode = b.dataset.tod; localStorage.setItem("ft-tod", state.todMode); tick(); }));
+const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+const city = (tz.split("/").pop() || "Earthland").replace(/_/g, " ");
+document.getElementById("city").textContent = city;
+function tick() {
+  const d = new Date();
+  const hh = String(d.getHours()).padStart(2, "0"), mm = String(d.getMinutes()).padStart(2, "0"), ss = String(d.getSeconds()).padStart(2, "0");
+  document.getElementById("clock").innerHTML = `<b>${hh}:${mm}</b>:${ss}`;
+  state.tod = state.todMode === "auto" ? autoTod(d.getHours()) : state.todMode;
+  document.querySelectorAll("[data-tod]").forEach((b) => b.classList.toggle("on", b.dataset.tod === state.todMode));
+  document.body.dataset.tod = state.tod;
+}
+setInterval(tick, 1000);
+
+// ---------- Start ----------
+tick();
+setScene(state.scene);
+document.fonts?.ready.then(() => (state.bgKey = ""));
+requestAnimationFrame(loop);
