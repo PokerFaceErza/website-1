@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Play Fairy Tail — Lonca Oyun Alanı</title>
+  <meta name="description" content="Fairy Tail hayran sitesi: büyücünü keşfet, hafıza oyunu oyna, lonca görevlerini tamamla." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Nunito:wght@400;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="sparks"></canvas>
+
+  <header class="nav">
+    <a href="#home" class="logo">PLAY <span>FAIRY TAIL</span></a>
+    <nav>
+      <a href="#mages">Büyücüler</a>
+      <a href="#quiz">Test</a>
+      <a href="#memory">Hafıza</a>
+      <a href="#board">Görevler</a>
+      <a href="#spell">Büyü</a>
+    </nav>
+    <div class="jewels" title="Kazandığın Jewel">💎 <b id="jewelCount">0</b> J</div>
+  </header>
+
+  <!-- HERO -->
+  <section id="home" class="hero">
+    <div class="emblem-wrap">
+      <svg class="emblem" viewBox="0 0 200 200" aria-hidden="true">
+        <defs>
+          <linearGradient id="eg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#ffcf5c"/>
+            <stop offset="1" stop-color="#ff5a36"/>
+          </linearGradient>
+        </defs>
+        <!-- original stylised fairy-wing emblem -->
+        <path d="M100 30 C70 60 40 55 25 90 C55 80 70 95 72 120 C80 105 92 100 100 100 C108 100 120 105 128 120 C130 95 145 80 175 90 C160 55 130 60 100 30 Z" fill="url(#eg)"/>
+        <path d="M100 100 C90 125 80 150 95 175 C98 160 102 160 105 175 C120 150 110 125 100 100 Z" fill="url(#eg)"/>
+        <circle cx="100" cy="80" r="8" fill="#fff" opacity=".9"/>
+      </svg>
+    </div>
+    <h1>LONCANA<br/><span class="fire">HOŞ GELDİN!</span></h1>
+    <p class="tag">Magnolia'nın en gürültülü loncasında oyna, keşfet ve Jewel topla.</p>
+    <div class="cta">
+      <a href="#quiz" class="btn btn-fire">Hangi büyücüsün? 🔥</a>
+      <a href="#memory" class="btn btn-ghost">Oyunlara geç ✨</a>
+    </div>
+    <div class="marquee"><div>
+      ★ NAKAMA ★ ATEŞ EJDERHASI ★ GÖKSEL RUHLAR ★ BUZ YARATIMI ★ REQUIP ★ GÖKYÜZÜ EJDERHASI ★ AYE SIR! ★ NAKAMA ★ ATEŞ EJDERHASI ★ GÖKSEL RUHLAR ★ BUZ YARATIMI ★ REQUIP ★ GÖKYÜZÜ EJDERHASI ★ AYE SIR! ★
+    </div></div>
+  </section>
+
+  <!-- MAGES -->
+  <section id="mages" class="section">
+    <h2 class="title">Lonca Üyeleri</h2>
+    <p class="sub">Kartlara tıkla, çevir ve büyülerini öğren.</p>
+    <div class="cards" id="mageCards"></div>
+  </section>
+
+  <!-- QUIZ -->
+  <section id="quiz" class="section alt">
+    <h2 class="title">Hangi Fairy Tail Büyücüsüsün?</h2>
+    <p class="sub">5 soru. Dürüst ol, Erza izliyor.</p>
+    <div class="panel" id="quizBox"></div>
+  </section>
+
+  <!-- MEMORY -->
+  <section id="memory" class="section">
+    <h2 class="title">Büyü Hafıza Oyunu</h2>
+    <p class="sub">Aynı büyü sembollerini eşleştir. Ne kadar az hamle, o kadar çok Jewel!</p>
+    <div class="mem-hud">
+      <span>Hamle: <b id="memMoves">0</b></span>
+      <span>Süre: <b id="memTime">0</b>s</span>
+      <button class="btn btn-small" id="memReset">Yeniden başla</button>
+    </div>
+    <div class="mem-grid" id="memGrid"></div>
+  </section>
+
+  <!-- REQUEST BOARD -->
+  <section id="board" class="section alt">
+    <h2 class="title">Görev Panosu</h2>
+    <p class="sub">Bir görev seç, takımını kur ve şansını dene.</p>
+    <div class="board" id="jobBoard"></div>
+    <div class="panel result" id="jobResult" hidden></div>
+  </section>
+
+  <!-- SPELL CLICKER -->
+  <section id="spell" class="section">
+    <h2 class="title">Ejderha Kükremesi</h2>
+    <p class="sub">10 saniyede olabildiğince hızlı tıkla ve büyü gücünü doldur!</p>
+    <div class="spell-wrap">
+      <button id="roarBtn" class="roar">🐉<span>KÜKRE!</span></button>
+      <div class="meter"><div id="roarFill"></div></div>
+      <p id="roarInfo">Başlamak için ejderhaya tıkla.</p>
+    </div>
+  </section>
+
+  <footer>
+    <p>Hayran yapımı, resmi olmayan bir sitedir. Fairy Tail © Hiro Mashima / Kodansha. Tüm karakterler sahiplerine aittir.</p>
+    <p class="small">Made with 🔥 by PokerFaceErza</p>
+  </footer>
+
+  <div id="toast"></div>
+  <script src="script.js"></script>
+</body>
+</html>
