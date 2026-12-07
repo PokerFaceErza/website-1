@@ -10,7 +10,8 @@ An unofficial pixel-art Fairy Tail fan playground.
 - iPod-style player for the openings/endings (YouTube)
 
 ## Adding songs
-Open `js/music.js` and put a YouTube link in `url` for each song, e.g.
+14 openings/endings are already set up in `js/music.js` (official uploads, each with a backup video).
+To add or change one, edit its `url`, e.g.
 `{ title: "Snow Fairy", artist: "FUNKIST · Opening 1", url: "https://www.youtube.com/watch?v=..." }`.
 Visitors can also click a song with `+` and paste a link themselves.
 
