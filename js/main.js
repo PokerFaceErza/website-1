@@ -66,7 +66,7 @@ function spawn(p) { state.particles.push(Object.assign({ life: 1000, age: 0, vx:
 function castMagic(a) {
   if (!a) return;
   const fx = a.ch.fx, dir = a.facing, x = a.x + dir * 8, y = a.y - 14 - a.alt;
-  state.bubbles.push({ a, text: a.ch.quote, age: 0, life: 2200 });
+  say(a, a.ch.quote, 2200);
   for (let i = 0; i < 26; i++) {
     const sp = 0.6 + Math.random() * 1.6;
     if (fx === "fire") spawn({ x, y, vx: dir * sp * 1.6, vy: (Math.random() - 0.5) * 0.8, color: ["#ffe066", "#ff8a2b", "#ff3d2e"][i % 3], size: 2 + (i % 3), life: 700 });
@@ -79,6 +79,88 @@ function castMagic(a) {
     if (fx === "sparkle") spawn({ x, y, vx: (Math.random() - 0.5) * 1.8, vy: (Math.random() - 0.5) * 1.8, color: ["#ffb3c8", "#ffffff", "#ff8fb6"][i % 3], shape: "star", life: 900 });
   }
   a.jump = 1;
+}
+
+// ---------- Talking ----------
+function say(a, text, life = 2400) {
+  state.bubbles = state.bubbles.filter((b) => b.a !== a);
+  state.bubbles.push({ a, text, age: 0, life });
+}
+const LINES = {
+  natsu: ["I'm all fired up!", "Let's fight!", "I'm starving...", "Happy, let's go!", "Nakama forever!"],
+  lucy: ["My rent is due...", "Don't call me weird!", "I'm writing a novel!", "Plue, come out!", "Open, Gate of the Lion!"],
+  gray: ["Where's my shirt?!", "Tch. Flame brain.", "Ice-Make: Shield!", "Stay cool.", "Don't get in my way."],
+  erza: ["Where's my strawberry cake?", "No fighting!", "Requip!", "Is everyone studying?", "Nakama come first."],
+  jellal: ["Seven stars...", "I'll protect her.", "Meteor!", "The sky is clear tonight.", "..."],
+  wendy: ["I'll heal you!", "Carla, wait for me!", "I-I'll do my best!", "Sky Dragon's Roar!", "Hello!"],
+  happy: ["Aye sir!", "Fish!!", "You liiike them~", "Lucy's scary...", "Carla~!"],
+  carla: ["Honestly, you tomcat!", "Wendy, be careful.", "I had a vision...", "Hmph.", "Tea, anyone?"],
+};
+function chatter(a) {
+  const lines = LINES[a.ch.id];
+  let l; do l = lines[Math.floor(Math.random() * lines.length)]; while (lines.length > 1 && l === a.lastLine);
+  a.lastLine = l;
+  say(a, l);
+}
+
+// ---------- Little scenes when two members meet ----------
+const byId = (id) => actors.find((a) => a.ch.id === id);
+const EVENTS = [
+  { a: "natsu", b: "gray", run(n, g) {
+      face(n, g);
+      say(n, "What'd you say, ice princess?!", 2600);
+      setTimeout(() => say(g, "Wanna go, flame brain?!", 2600), 700);
+      setTimeout(() => { castMagic(n); castMagic(g); }, 1400);
+      const e = byId("erza");
+      if (e) setTimeout(() => { e.target = [(n.x + g.x) / 2 + 14, n.y]; say(e, "Are you two FIGHTING?!", 2600); }, 2400);
+      setTimeout(() => { say(n, "Aye!", 1800); say(g, "Aye!", 1800); n.target = [n.x - 40, n.y]; g.target = [g.x + 40, g.y]; }, 3600);
+  } },
+  { a: "happy", b: "carla", run(h, c) {
+      face(h, c);
+      say(h, "Carla~ want a fish?", 2400);
+      setTimeout(() => say(c, "No thank you.", 2200), 1300);
+      setTimeout(() => say(h, "Aye... 💧", 2000), 2700);
+  } },
+  { a: "erza", b: "jellal", run(e, j) {
+      face(e, j);
+      say(j, "Erza...", 2200);
+      setTimeout(() => say(e, "Jellal.", 2200), 1000);
+      setTimeout(() => { tossHearts((e.x + j.x) / 2, e.y - 34); }, 1800);
+  } },
+  { a: "lucy", b: "happy", run(l, h) {
+      face(l, h);
+      say(h, "Lucy, you got heavier~", 2400);
+      setTimeout(() => { say(l, "WHAT did you say?!", 2400); l.jump = 1; }, 1200);
+  } },
+  { a: "wendy", b: "natsu", run(w, n) {
+      face(w, n);
+      say(w, "Natsu-san, let's train!", 2400);
+      setTimeout(() => { say(n, "Yeah! Let's go!", 2200); castMagic(n); castMagic(w); }, 1200);
+  } },
+];
+function face(a, b) { a.facing = b.x > a.x ? 1 : -1; b.facing = -a.facing; a.target = null; b.target = null; a.wait = b.wait = 4000; }
+const eventCooldown = {};
+let nextEventAt = 6000, nextNudgeAt = 15000;
+function checkEvents(t) {
+  // now and then, send one member to go meet another
+  if (t > nextNudgeAt) {
+    nextNudgeAt = t + 30000 + Math.random() * 25000;
+    const ev = EVENTS[Math.floor(Math.random() * EVENTS.length)];
+    const A = byId(ev.a), B = byId(ev.b);
+    if (A && B && A !== state.selected && B !== state.selected && (eventCooldown[ev.a + ev.b] || 0) < t)
+      B.target = [Math.max(visL, Math.min(wanderR(), A.x + (B.x > A.x ? 14 : -14))), A.y];
+  }
+  if (t < nextEventAt) return;
+  for (const ev of EVENTS) {
+    const A = byId(ev.a), B = byId(ev.b);
+    if (!A || !B || (eventCooldown[ev.a + ev.b] || 0) > t) continue;
+    if (Math.abs(A.x - B.x) < 22 && Math.abs(A.y - B.y) < 14 && Math.abs(A.alt - B.alt) < 40) {
+      eventCooldown[ev.a + ev.b] = t + 45000;
+      nextEventAt = t + 8000;
+      ev.run(A, B);
+      return;
+    }
+  }
 }
 
 function tossHearts(x, y) {
@@ -135,6 +217,7 @@ function updateActor(a, dt, t) {
 
 function update(dt, t) {
   actors.forEach((a) => updateActor(a, dt, t));
+  checkEvents(t);
   state.particles.forEach((p) => { p.age += dt; p.vy += p.g * dt / 16; p.x += p.vx * dt / 16; p.y += p.vy * dt / 16; });
   state.particles = state.particles.filter((p) => p.age < p.life);
   state.bubbles.forEach((b) => (b.age += dt));
@@ -169,12 +252,21 @@ function drawSigns(t) {
 }
 
 function drawBubbles() {
+  const placed = [];
   state.bubbles.forEach((b) => {
     const a = b.a, p = actorDrawPos(a, performance.now());
     const fs = Math.max(9, 3.2 * S);
     ctx.font = `${fs}px "Press Start 2P", monospace`;
     const w = ctx.measureText(b.text).width + fs * 1.4, h = fs * 2.2;
-    const cx = offX + a.x * S, cy = offY + (p.y - 4) * S - h;
+    const cx = offX + a.x * S;
+    let cy = offY + (p.y - 4) * S - h;
+    // stack bubbles that would overlap
+    for (let k = 0; k < 6; k++) {
+      const hit = placed.find((r) => Math.abs(r.cx - cx) < (r.w + w) / 2 + 4 && Math.abs(r.cy - cy) < h + 4);
+      if (!hit) break;
+      cy = hit.cy - h - 6;
+    }
+    placed.push({ cx, cy, w });
     ctx.globalAlpha = Math.min(1, (b.life - b.age) / 300);
     ctx.fillStyle = "#fff"; ctx.strokeStyle = "#1a0f2e"; ctx.lineWidth = Math.max(2, S * 0.6);
     ctx.fillRect(cx - w / 2, cy, w, h); ctx.strokeRect(cx - w / 2, cy, w, h);
@@ -237,7 +329,7 @@ function hitActor(wx, wy) {
 canvas.addEventListener("pointerdown", (e) => {
   const [wx, wy] = toWorld(e);
   const hit = hitActor(wx, wy);
-  if (hit) { selectActor(hit); tossHearts(hit.x, hit.y - 30 - hit.alt); return; }
+  if (hit) { selectActor(hit); tossHearts(hit.x, hit.y - 30 - hit.alt); chatter(hit); return; }
   tossHearts(wx, wy);
   const sel = state.selected, [yTop, yBot] = walkBounds();
   if (sel && wy > yTop - 30) sel.target = [Math.max(visL, Math.min(visR, wx)), Math.max(yTop, Math.min(yBot, wy))];

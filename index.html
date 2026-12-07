@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body data-tod="day">
   <canvas id="world"></canvas>
@@ -31,9 +31,21 @@
     <div class="study-head">
       <span>STUDY</span>
       <span class="study-icons">
+        <button id="stGear" title="Timer settings" aria-label="Timer settings">⚙</button>
         <button id="stSound" title="Chime on/off" aria-label="Chime on/off">♪</button>
         <button id="stToggle" title="Minimize" aria-label="Minimize">▾</button>
       </span>
+    </div>
+    <div class="st-settings" id="stSettings" hidden>
+      <div class="st-presets">
+        <button data-preset="25,5,15">25 / 5</button>
+        <button data-preset="50,10,20">50 / 10</button>
+        <button data-preset="90,15,30">90 / 15</button>
+      </div>
+      <label>FOCUS <span><button data-step="focus,-5">−</button><input id="stInFocus" type="number" min="1" max="180" /><button data-step="focus,5">+</button></span> min</label>
+      <label>BREAK <span><button data-step="short,-1">−</button><input id="stInShort" type="number" min="1" max="60" /><button data-step="short,1">+</button></span> min</label>
+      <label>LONG BREAK <span><button data-step="long,-5">−</button><input id="stInLong" type="number" min="1" max="90" /><button data-step="long,5">+</button></span> min</label>
+      <button class="st-done" id="stSave">DONE</button>
     </div>
     <div class="study-body">
       <div class="st-mode" id="stMode">FOCUS</div>
@@ -44,6 +56,7 @@
         <button id="stReset">RESET</button>
         <button id="stSkip">SKIP</button>
       </div>
+      <div class="st-stats" id="stStats">TODAY 0m · 🔥 0</div>
     </div>
   </div>
   <div class="card" id="charCard" hidden>
@@ -84,10 +97,10 @@
 
   <footer class="credit">Unofficial fan project · FAIRY TAIL © Hiro Mashima / Kodansha · pixel art is original fan art</footer>
 
-  <script src="js/sprites.js"></script>
-  <script src="js/scenes.js"></script>
-  <script src="js/main.js"></script>
-  <script src="js/music.js"></script>
-  <script src="js/study.js"></script>
+  <script src="js/sprites.js?v=5"></script>
+  <script src="js/scenes.js?v=5"></script>
+  <script src="js/main.js?v=5"></script>
+  <script src="js/music.js?v=5"></script>
+  <script src="js/study.js?v=5"></script>
 </body>
 </html>

@@ -1,31 +1,56 @@
 // ============ STUDY: pomodoro timer ============
-// 25 min focus → 5 min break, and a 15 min long break after every 4 focus sessions.
+// Focus → break, and a long break after every 4 focus sessions.
+// Times can be changed with the ⚙ button (saved in the browser).
 const study = (() => {
+  const saved = JSON.parse(localStorage.getItem("ft-study-times") || "null") || { focus: 25, short: 5, long: 15 };
   const MODES = {
-    focus: { label: "FOCUS", min: 25 },
-    short: { label: "SHORT BREAK", min: 5 },
-    long: { label: "LONG BREAK", min: 15 },
+    focus: { label: "FOCUS", min: saved.focus },
+    short: { label: "BREAK", min: saved.short },
+    long: { label: "LONG BREAK", min: saved.long },
   };
   const el = (id) => document.getElementById(id);
   const box = el("study"), timeEl = el("stTime"), modeEl = el("stMode"), startBtn = el("stStart");
+  const settings = el("stSettings");
+  const inputs = { focus: el("stInFocus"), short: el("stInShort"), long: el("stInLong") };
   const dots = [...el("stDots").children];
   const baseTitle = document.title;
 
   let mode = "focus";
   let remaining = MODES.focus.min * 60 * 1000;
-  let endAt = 0, running = false, timer = null;
+  let endAt = 0, running = false, timer = null, said = {};
   let done = Number(localStorage.getItem("ft-study-done") || 0) % 4; // focus sessions in this round
   let sound = localStorage.getItem("ft-study-sound") !== "off";
   if (localStorage.getItem("ft-study-min") === "1") box.classList.add("min");
 
   const fmt = (ms) => {
     const s = Math.max(0, Math.ceil(ms / 1000));
-    return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+    const m = Math.floor(s / 60);
+    return `${String(m).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
   };
+
+  // ---- daily stats + day streak ----
+  const dayKey = (d = new Date()) => d.toISOString().slice(0, 10);
+  const stats = JSON.parse(localStorage.getItem("ft-study-stats") || "{}");
+  function addFocusMinutes(min) {
+    stats[dayKey()] = (stats[dayKey()] || 0) + min;
+    localStorage.setItem("ft-study-stats", JSON.stringify(stats));
+  }
+  function streak() {
+    let n = 0; const d = new Date();
+    if (!stats[dayKey(d)]) d.setDate(d.getDate() - 1); // today not done yet → count from yesterday
+    while (stats[dayKey(d)]) { n++; d.setDate(d.getDate() - 1); }
+    return n;
+  }
+  function renderStats() {
+    const m = stats[dayKey()] || 0;
+    const t = m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
+    el("stStats").textContent = `TODAY ${t} · 🔥 ${streak()} DAY${streak() === 1 ? "" : "S"}`;
+  }
 
   function render() {
     const left = running ? endAt - Date.now() : remaining;
     timeEl.textContent = fmt(left);
+    timeEl.style.fontSize = left >= 6000000 ? "36px" : ""; // 100+ minutes
     modeEl.textContent = MODES[mode].label;
     box.dataset.mode = mode;
     box.classList.toggle("running", running);
@@ -33,6 +58,7 @@ const study = (() => {
     dots.forEach((d, i) => d.classList.toggle("on", i < done));
     el("stSound").classList.toggle("off", !sound);
     document.title = running ? `${fmt(left)} · ${MODES[mode].label} — ${baseTitle}` : baseTitle;
+    renderStats();
   }
 
   function start() {
@@ -41,6 +67,7 @@ const study = (() => {
     endAt = Date.now() + remaining;
     timer = setInterval(tickTimer, 250);
     unlockAudio();
+    if (mode === "focus" && remaining === MODES.focus.min * 60000) cheer(["Let's do this!", "Focus mode: ON!", "Aye sir! Study time!"], 1);
     render();
   }
   function pause() {
@@ -52,7 +79,7 @@ const study = (() => {
   }
   function setMode(m) {
     pause();
-    mode = m;
+    mode = m; said = {};
     remaining = MODES[m].min * 60 * 1000;
     render();
   }
@@ -61,9 +88,8 @@ const study = (() => {
   // move to the next step of the cycle; `finished` = the timer really ran out
   function next(finished) {
     if (mode === "focus") {
-      if (finished) { done++; localStorage.setItem("ft-study-done", done); }
-      if (done >= 4) setMode("long");
-      else setMode("short");
+      if (finished) { done++; localStorage.setItem("ft-study-done", done); addFocusMinutes(MODES.focus.min); }
+      setMode(done >= 4 ? "long" : "short");
     } else {
       if (mode === "long") { done = 0; localStorage.setItem("ft-study-done", 0); }
       setMode("focus");
@@ -71,14 +97,33 @@ const study = (() => {
   }
 
   function tickTimer() {
-    if (endAt - Date.now() <= 0) {
+    const left = endAt - Date.now();
+    if (left <= 0) {
       const was = mode;
       running = false; clearInterval(timer); remaining = 0;
       celebrate(was);
       next(true);
       return;
     }
+    // little pep talks during focus
+    const total = MODES[mode].min * 60000;
+    if (mode === "focus" && total >= 4 * 60000) {
+      if (!said.half && left <= total / 2) { said.half = 1; cheer(["Halfway there!", "You're doing great!", "Keep it up, nakama!"], 1); }
+      if (!said.last && left <= 60000) { said.last = 1; cheer(["One more minute!", "Almost done!", "Final push!"], 1); }
+    }
+    // breaks: the guild relaxes and hops around
+    if (mode !== "focus" && typeof actors !== "undefined" && Math.random() < 0.012) {
+      const a = actors[Math.floor(Math.random() * actors.length)];
+      a.jump = 1;
+    }
     render();
+  }
+
+  // ---- characters talk ----
+  function cheer(lines, count) {
+    if (typeof actors === "undefined") return;
+    const who = [...actors].sort(() => Math.random() - 0.5).slice(0, count);
+    who.forEach((a, i) => setTimeout(() => { a.jump = 1; say(a, lines[(i + Math.floor(Math.random() * lines.length)) % lines.length], 3000); }, i * 450));
   }
 
   // ---- end-of-session: chime + the guild cheers ----
@@ -112,13 +157,49 @@ const study = (() => {
       who.forEach((a, i) => setTimeout(() => {
         a.jump = 1;
         tossHearts(a.x, a.y - 30 - a.alt);
-        state.bubbles.push({ a, text: list[i % list.length], age: 0, life: 3000 });
+        say(a, list[i % list.length], 3000);
       }, i * 350));
+      // finishing a whole round of 4 = fireworks from everyone
+      if (was === "focus" && done + 1 >= 4) setTimeout(() => actors.forEach((a, i) => setTimeout(() => castMagic(a), i * 180)), 1200);
     }
     if (document.hidden && "Notification" in window && Notification.permission === "granted") {
       new Notification("PLAY FAIRY TAIL", { body: was === "focus" ? "Focus done — take a break!" : "Break over — back to focus!" });
     }
   }
+
+  // ---- settings (⚙) ----
+  const clamp = (k, v) => Math.max(1, Math.min(Number(inputs[k].max), Math.round(Number(v) || MODES[k].min)));
+  function fillInputs() {
+    for (const k in inputs) inputs[k].value = MODES[k].min;
+    markPreset();
+  }
+  function markPreset() {
+    document.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("on", b.dataset.preset === `${inputs.focus.value},${inputs.short.value},${inputs.long.value}`));
+  }
+  function applySettings() {
+    for (const k in inputs) MODES[k].min = clamp(k, inputs[k].value);
+    localStorage.setItem("ft-study-times", JSON.stringify({ focus: MODES.focus.min, short: MODES.short.min, long: MODES.long.min }));
+    if (!running) remaining = MODES[mode].min * 60000; // a running timer keeps going; new times apply next round
+    fillInputs(); render();
+  }
+  el("stGear").onclick = () => {
+    settings.hidden = !settings.hidden;
+    el("stGear").classList.toggle("on", !settings.hidden);
+    box.classList.remove("min");
+    fillInputs();
+  };
+  document.querySelectorAll("[data-preset]").forEach((b) => b.onclick = () => {
+    const [f, s, l] = b.dataset.preset.split(",");
+    inputs.focus.value = f; inputs.short.value = s; inputs.long.value = l;
+    applySettings();
+  });
+  document.querySelectorAll("[data-step]").forEach((b) => b.onclick = () => {
+    const [k, d] = b.dataset.step.split(",");
+    inputs[k].value = clamp(k, Number(inputs[k].value) + Number(d));
+    applySettings();
+  });
+  Object.values(inputs).forEach((i) => { i.onchange = applySettings; i.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") applySettings(); }; });
+  el("stSave").onclick = () => { applySettings(); settings.hidden = true; el("stGear").classList.remove("on"); };
 
   startBtn.onclick = () => {
     if (running) return pause();
@@ -130,6 +211,7 @@ const study = (() => {
   el("stSound").onclick = () => { sound = !sound; localStorage.setItem("ft-study-sound", sound ? "on" : "off"); unlockAudio(); render(); };
   el("stToggle").onclick = () => { box.classList.toggle("min"); localStorage.setItem("ft-study-min", box.classList.contains("min") ? "1" : "0"); };
 
+  fillInputs();
   render();
-  return { start, pause, reset, next, _state: () => ({ mode, remaining, running, done }) };
+  return { start, pause, reset, next, _state: () => ({ mode, remaining, running, done, MODES }) };
 })();
