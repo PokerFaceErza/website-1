@@ -28,14 +28,14 @@ addEventListener("resize", resize); resize();
 // ---------- Characters ----------
 const actors = CHARACTERS.map((ch, i) => ({
   ch,
-  x: 40 + i * 30 + Math.random() * 10,
+  x: 56 + i * 40 + Math.random() * 12,
   y: GROUND_TOP + 6 + Math.random() * (GROUND_BOT - GROUND_TOP - 8),
-  alt: ch.canFly ? 26 + Math.random() * 20 : 0,
+  alt: ch.canFly ? 30 + Math.random() * 24 : 0,
   flying: !!ch.canFly && i % 2 === 0,
   facing: Math.random() < 0.5 ? 1 : -1,
   frame: 0, ft: 0, moving: false,
   target: null, wait: Math.random() * 3000,
-  jump: 0,
+  jump: 0, ph: Math.random() * 5000,
 }));
 
 function selectActor(a) {
@@ -56,7 +56,7 @@ function selectActor(a) {
 function toggleFly(a) {
   if (!a || !a.ch.canFly) return;
   a.flying = !a.flying;
-  if (a.flying && a.alt < 20) a.alt = 28;
+  if (a.flying && a.alt < 24) a.alt = 34;
   document.getElementById("ccFly").textContent = a.flying ? "WALK" : "FLY";
 }
 
@@ -65,7 +65,7 @@ function spawn(p) { state.particles.push(Object.assign({ life: 1000, age: 0, vx:
 
 function castMagic(a) {
   if (!a) return;
-  const fx = a.ch.fx, dir = a.facing, x = a.x + dir * 8, y = a.y - 14 - a.alt;
+  const fx = a.ch.fx, dir = a.facing, x = a.x + dir * 9, y = a.y - (a.ch.cat ? 10 : 18) - a.alt;
   say(a, a.ch.quote, 2200);
   for (let i = 0; i < 26; i++) {
     const sp = 0.6 + Math.random() * 1.6;
@@ -188,7 +188,7 @@ function wanderR() { const ip = document.getElementById("ipod").getBoundingClien
 
 function updateActor(a, dt, t) {
   const [yTop, yBot] = walkBounds();
-  const sp = 0.045 * a.ch.speed * dt;
+  const sp = 0.05 * a.ch.speed * dt;
   let dx = 0, dy = 0, dAlt = 0;
   if (a === state.selected && (state.keys.ArrowLeft || state.keys.ArrowRight || state.keys.ArrowUp || state.keys.ArrowDown)) {
     a.target = null;
@@ -206,7 +206,7 @@ function updateActor(a, dt, t) {
   }
   a.x = Math.max(visL, Math.min(visR, a.x + dx));
   a.y = Math.max(yTop, Math.min(yBot, a.y + dy));
-  if (a.flying) a.alt = Math.max(10, Math.min(110, a.alt + dAlt));
+  if (a.flying) a.alt = Math.max(12, Math.min(140, a.alt + dAlt));
   else a.alt = Math.max(0, a.alt - dt * 0.08);
   if (dx) a.facing = dx > 0 ? 1 : -1;
   a.moving = !!(dx || dy || dAlt);
@@ -226,9 +226,29 @@ function update(dt, t) {
 
 // ---------- Render ----------
 function actorDrawPos(a, t) {
-  const bob = a.flying ? Math.sin(t / 260 + a.x) * 2 : 0;
-  const hop = Math.sin(a.jump * Math.PI) * 6;
-  return { x: Math.round(a.x - SPR_W / 2), y: Math.round(a.y - SPR_H + 3 - a.alt - bob - hop) };
+  const bob = a.flying ? Math.sin(t / 260 + a.ph) * 2 : 0;
+  const hop = Math.sin(a.jump * Math.PI) * 8;
+  return { x: Math.round(a.x - SPR_W / 2), y: Math.round(a.y - FOOT + 1 - a.alt - bob - hop) };
+}
+// top of the head in internal coords (for arrows, bubbles, hit tests)
+const headTop = (a, p) => p.y + OY + (a.ch.cat ? 11 : -4);
+
+// colour of the characters for the current light (a bit brighter than the scene)
+function charAmb() {
+  const a = TIMES[state.tod].charAmb;
+  return state.scene === "spirit" ? a.map((v) => Math.round((v + (1 - v) * 0.6) * 100) / 100) : a;
+}
+function spriteFor(a, t, amb) {
+  let pose = "stand", dy = 0;
+  const fly = !!(a.ch.cat && a.flying);
+  if (!fly && a.moving) { pose = ["stand", "L", "stand", "R"][a.frame]; dy = [1, 0, 1, 0][a.frame]; }
+  else if (!fly) dy = Math.floor((t + a.ph) / 760) % 2;
+  return getSprite(a.ch, {
+    pose, dy, fly, amb,
+    flap: fly ? Math.floor((t + a.ph) / 110) % 2 : 0,
+    blink: (t + a.ph) % 3700 < 130,
+    happy: a.jump > 0 || (a.happyUntil || 0) > t,
+  });
 }
 
 function drawSigns(t) {
@@ -241,10 +261,19 @@ function drawSigns(t) {
     ctx.fillStyle = s.color;
     if (s.arc) {
       const letters = [...s.text], spacing = s.size * 1.25;
+      const o = Math.max(2, Math.round(S * 0.7));
       letters.forEach((L, i) => {
         const k = i - (letters.length - 1) / 2;
-        const lx = s.x + k * spacing, ly = s.y + Math.pow(k, 2) * 0.35 + Math.sin(t / 500 + i * 0.6) * 1.5;
-        ctx.fillText(L, offX + lx * S, offY + ly * S);
+        const lx = offX + (s.x + k * spacing) * S, ly = offY + (s.y + Math.pow(k, 2) * 0.35 + Math.sin(t / 500 + i * 0.6) * 1.5) * S;
+        if (s.outline) {
+          ctx.fillStyle = s.outline;
+          ctx.fillText(L, lx, ly + o);
+          ctx.shadowBlur = 0;
+          ctx.fillText(L, lx - o, ly); ctx.fillText(L, lx + o, ly); ctx.fillText(L, lx, ly - o); ctx.fillText(L, lx, ly + o * 2);
+          ctx.fillStyle = s.color;
+        }
+        ctx.fillText(L, lx, ly);
+        ctx.shadowBlur = 12 * (S / 3);
       });
     } else ctx.fillText(s.text, offX + s.x * S, offY + s.y * S);
     ctx.shadowBlur = 0;
@@ -259,7 +288,7 @@ function drawBubbles() {
     ctx.font = `${fs}px "Press Start 2P", monospace`;
     const w = ctx.measureText(b.text).width + fs * 1.4, h = fs * 2.2;
     const cx = offX + a.x * S;
-    let cy = offY + (p.y - 4) * S - h;
+    let cy = offY + (headTop(a, p) - 3) * S - h;
     // stack bubbles that would overlap
     for (let k = 0; k < 6; k++) {
       const hit = placed.find((r) => Math.abs(r.cx - cx) < (r.w + w) / 2 + 4 && Math.abs(r.cy - cy) < h + 4);
@@ -280,30 +309,40 @@ function drawBubbles() {
 function render(t) {
   const key = state.scene + "|" + state.tod;
   if (key !== state.bgKey) { state.bg = buildBackground(state.scene, state.tod); state.bgKey = key; }
+  const bg = state.bg;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = "#0b0720"; ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.setTransform(S, 0, 0, S, offX, offY);
-  ctx.drawImage(state.bg, 0, 0);
-  drawSceneFx(ctx, state.scene, state.tod, t);
+  ctx.drawImage(bg.sky, 0, 0);
+  drawSceneFx(ctx, state.scene, state.tod, t, bg, "back");
+  ctx.drawImage(bg.front, 0, 0);
+  drawSceneFx(ctx, state.scene, state.tod, t, bg, "mid");
+  // signs sit in the world, so members walk in front of them
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  drawSigns(t);
+  ctx.setTransform(S, 0, 0, S, offX, offY);
   // characters sorted by depth
+  const amb = charAmb();
   const sorted = [...actors].sort((a, b) => a.y - b.y);
   sorted.forEach((a) => {
-    // shadow
-    const sw = a.ch.cat ? 8 : 10, k = Math.max(0.4, 1 - a.alt / 120);
-    ctx.globalAlpha = 0.28 * k; rect(ctx, a.x - sw * k / 2, a.y + 2, sw * k, 2, "#000"); ctx.globalAlpha = 1;
-    const spr = getSprite(a.ch, a.frame, a.flying, t);
+    // soft oval shadow, shrinking while in the air
+    const k = Math.max(0.35, 1 - a.alt / 140), sw = Math.round((a.ch.cat ? 12 : 14) * k);
+    ctx.globalAlpha = 0.26 * k;
+    rect(ctx, a.x - sw / 2 + 2, a.y - 1, sw - 4, 1, "#140a24"); rect(ctx, a.x - sw / 2, a.y, sw, 1, "#140a24"); rect(ctx, a.x - sw / 2 + 2, a.y + 1, sw - 4, 1, "#140a24");
+    ctx.globalAlpha = 1;
+    const spr = spriteFor(a, t, amb);
     const p = actorDrawPos(a, t);
     if (a.facing < 0) { ctx.save(); ctx.translate(p.x + SPR_W, p.y); ctx.scale(-1, 1); ctx.drawImage(spr, 0, 0); ctx.restore(); }
     else ctx.drawImage(spr, p.x, p.y);
     if (a === state.selected) {
-      const ay = p.y - 4 + Math.sin(t / 180) * 1.5;
-      rect(ctx, a.x - 2, ay, 5, 1, a.ch.color); rect(ctx, a.x - 1, ay + 1, 3, 1, a.ch.color); rect(ctx, a.x, ay + 2, 1, 1, a.ch.color);
+      const ay = Math.round(headTop(a, p) - 8 + Math.sin(t / 180) * 1.5), c = a.ch.color;
+      rect(ctx, a.x - 3, ay - 1, 7, 1, "#1a0f2e"); rect(ctx, a.x - 3, ay, 7, 1, c); rect(ctx, a.x - 2, ay + 1, 5, 1, c); rect(ctx, a.x - 1, ay + 2, 3, 1, c); rect(ctx, a.x, ay + 3, 1, 1, c);
     }
   });
   state.particles.forEach((p) => drawParticle(ctx, p));
+  drawSceneFx(ctx, state.scene, state.tod, t, bg, "front");
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  drawSigns(t);
   drawBubbles();
 }
 
@@ -323,13 +362,13 @@ function hitActor(wx, wy) {
   const t = performance.now();
   return [...actors].sort((a, b) => b.y - a.y).find((a) => {
     const p = actorDrawPos(a, t);
-    return wx >= p.x + 4 && wx <= p.x + SPR_W - 4 && wy >= p.y + 2 && wy <= p.y + SPR_H;
+    return wx >= p.x + OX && wx <= p.x + OX + 20 && wy >= headTop(a, p) && wy <= p.y + FOOT;
   });
 }
 canvas.addEventListener("pointerdown", (e) => {
   const [wx, wy] = toWorld(e);
   const hit = hitActor(wx, wy);
-  if (hit) { selectActor(hit); tossHearts(hit.x, hit.y - 30 - hit.alt); chatter(hit); return; }
+  if (hit) { selectActor(hit); tossHearts(hit.x, hit.y - 40 - hit.alt); chatter(hit); hit.happyUntil = performance.now() + 1200; return; }
   tossHearts(wx, wy);
   const sel = state.selected, [yTop, yBot] = walkBounds();
   if (sel && wy > yTop - 30) sel.target = [Math.max(visL, Math.min(visR, wx)), Math.max(yTop, Math.min(yBot, wy))];

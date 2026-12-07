@@ -1,211 +1,557 @@
-// ============ Pixel character sprites (original fan pixel art) ============
-// Each sprite is drawn into a small offscreen canvas, outlined, then cached.
+// ============ Pixel character sprites v2 (original fan pixel art) ============
+// Every character is built from small ASCII pixel maps (one letter = one colour),
+// layered (back hair → legs → arms → face → clothes → front hair), given a
+// shaded "sel-out" outline, tinted for the time of day and cached.
 
-const SPR_W = 26, SPR_H = 30, OX = 6, OY = 3; // canvas size + drawing origin
+const SPR_W = 36, SPR_H = 44, OX = 8, OY = 8; // canvas size + drawing origin
+const FOOT = OY + 33;                          // first canvas row under the feet
 
-function px(c, x, y, w, h, col) { c.fillStyle = col; c.fillRect(OX + x, OY + y, w, h); }
+function makeCanvas(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
 
-const SKIN = "#ffd9b8", SKIN_D = "#f0b896", EYE = "#1b1030";
+// shared colours: skin, skin shade, blush, mouth, eye line, white
+const BASE_PAL = { K: "#ffe1c6", k: "#efb592", b: "#ff9eb3", m: "#b84a62", E: "#2a1830", W: "#ffffff" };
 
-function drawHead(c, o) {
-  const H = o.hair, HD = o.hairDark;
-  // long hair behind
-  if (o.long) px(c, 2, 4, 10, o.longLen || 11, HD);
-  if (o.twin) { px(c, -1, 6, 3, 11, H); px(c, 12, 6, 3, 11, H); px(c, -1, 6, 3, 1, o.tie || "#ffffff"); px(c, 12, 6, 3, 1, o.tie || "#ffffff"); }
-  if (o.pony) { px(c, 12, 3, 2, 8, H); px(c, 13, 5, 2, 5, HD); px(c, 11, 2, 3, 2, o.ribbon); }
-  // face
-  px(c, 3, 3, 8, 9, o.skin || SKIN);
-  px(c, 3, 11, 8, 1, SKIN_D);
-  // hair top
-  px(c, 2, 1, 10, 3, H);
-  px(c, 3, 0, 8, 1, H);
-  px(c, 2, 4, 1, o.sideLen || 5, H);
-  px(c, 11, 4, 1, o.sideLen || 5, H);
-  px(c, 3, 4, 8, 1, H);
-  [3, 5, 8, 10].forEach((x) => px(c, x, 5, 1, 1, H));
-  if (o.spiky) {
-    [[2, -1], [5, -2], [8, -1], [11, -1], [1, 2], [12, 2]].forEach(([x, y]) => px(c, x, y, 2, 2, H));
-    px(c, 6, 5, 1, 2, H);
+function blit(c, rows, x0, y0, pal, flip) {
+  for (let y = 0; y < rows.length; y++) {
+    const row = rows[y], n = row.length;
+    for (let x = 0; x < n; x++) {
+      const col = pal[row[x]];
+      if (!col) continue;
+      c.fillStyle = col;
+      c.fillRect(OX + x0 + (flip ? n - 1 - x : x), OY + y0 + y, 1, 1);
+    }
   }
-  if (o.part) px(c, 7, 4, 1, 3, H);
-  px(c, 3, 1, 3, 1, HD);
-  // eyes
-  px(c, 4, 7, 2, 3, EYE); px(c, 8, 7, 2, 3, EYE);
-  px(c, 4, 7, 1, 1, "#ffffff"); px(c, 8, 7, 1, 1, "#ffffff");
-  px(c, 5, 9, 1, 1, o.eye || "#6b4a2b"); px(c, 9, 9, 1, 1, o.eye || "#6b4a2b");
-  // blush + mouth
-  px(c, 3, 10, 1, 1, "#ff9db0"); px(c, 10, 10, 1, 1, "#ff9db0");
-  px(c, 6, 11, 2, 1, "#c0566a");
 }
+const mirror = (rows) => rows.map((r) => [...r].reverse().join(""));
 
-function drawHuman(c, o, f) {
-  const d = [0, 1, 0, -1][f % 4];
-  const legs = o.legs || SKIN, shoes = o.shoes || "#3a2a20";
-  // legs + shoes
-  px(c, 4 + d, 19, 2, 3, legs); px(c, 8 - d, 19, 2, 3, legs);
-  px(c, 3 + d, 22, 3, 2, shoes); px(c, 8 - d, 22, 3, 2, shoes);
-  // cloak behind
-  if (o.cloak) { px(c, 1, 12, 12, 11, o.cloak); px(c, 1, 22, 12, 1, o.trim); px(c, 1, 12, 1, 11, o.trim); px(c, 12, 12, 1, 11, o.trim); }
-  // arms
-  const sw = f % 2 ? 1 : 0;
-  px(c, 2, 12 + sw, 2, 5, o.sleeve || o.top); px(c, 10, 12 + (1 - sw), 2, 5, o.sleeve || o.top);
-  px(c, 2, 17 + sw, 2, 1, SKIN); px(c, 10, 17 + (1 - sw), 2, 1, SKIN);
-  // torso
-  px(c, 4, 12, 6, 6, o.top);
-  // bottom
-  if (o.skirt) { px(c, 3, 17, 8, 3, o.skirt); px(c, 3, 19, 8, 1, o.hem || o.skirt); }
-  else px(c, 4, 17, 6, 3, o.pants || legs);
-  if (o.extra) o.extra(c, f);
-  drawHead(c, o);
-  if (o.face) o.face(c, f);
-}
+// ---------- shared body parts ----------
+const FACE = [ // starts at row 3
+  ".....KKKKKKKKKK.....",
+  "....KKKKKKKKKKKK....",
+  "...KKKKKKKKKKKKKK...",
+  "...KKKKKKKKKKKKKK...",
+  "...KKKKKKKKKKKKKK...",
+  "...KKEEEKKKKEEEKK...",
+  "...KKEWIKKKKEWIKK...",
+  "...KKEIIKKKKEIIKK...",
+  "...kKbKKKKKKKKbKk...",
+  "....kKKKKmmKKKKk....",
+  ".....kkKKKKKKkk.....",
+  "........kkkk........",
+];
+const LEGS_L = [
+  "......LLL..LLL......",
+  "......LLl..lLL......",
+  "......QQq..lLL......",
+  "......QQq..qQQ......",
+  ".....SSSS..qQQ......",
+  ".....sSSS..SSSS.....",
+  "...........SSSs.....",
+];
+const LEGS = {
+  stand: [
+    "......LLL..LLL......",
+    "......LLl..lLL......",
+    "......LLl..lLL......",
+    "......QQq..qQQ......",
+    "......QQq..qQQ......",
+    ".....SSSS..SSSS.....",
+    ".....sSSS..SSSs.....",
+  ],
+  L: LEGS_L,
+  R: mirror(LEGS_L),
+};
 
-function drawCat(c, o, f, flying, t) {
-  const B = o.body, D = o.dark;
-  const y0 = 10;
-  // wings
-  if (flying) {
-    const flap = Math.floor(t / 120) % 2;
-    const wy = y0 + 3 - flap * 2;
-    px(c, -5, wy, 5, 3, "#ffffff"); px(c, -6, wy + 1 - flap, 2, 2, "#ffffff"); px(c, -5, wy + 2, 5, 1, "#cfdcef");
-    px(c, 12, wy, 5, 3, "#ffffff"); px(c, 16, wy + 1 - flap, 2, 2, "#ffffff"); px(c, 12, wy + 2, 5, 1, "#cfdcef");
-  }
-  // tail
-  px(c, 10, y0 + 9, 3, 1, B); px(c, 12, y0 + 7, 1, 3, B); px(c, 12, y0 + 7, 1, 1, o.tailTip || B);
-  // feet
-  const d = flying ? 0 : [0, 1, 0, -1][f % 4];
-  px(c, 3 + d, y0 + 13, 2, 1, B); px(c, 7 - d, y0 + 13, 2, 1, B);
-  // body
-  px(c, 3, y0 + 8, 7, 5, o.dress || B);
-  if (!o.dress) px(c, 4, y0 + 9, 5, 4, o.belly);
-  if (o.dress) { px(c, 2, y0 + 11, 9, 2, o.dress); px(c, 2, y0 + 12, 9, 1, o.dressDark); px(c, 5, y0 + 8, 3, 1, "#ffffff"); }
-  // bag
-  if (o.bag) { px(c, 1, y0 + 9, 3, 3, o.bag); px(c, 3, y0 + 8, 1, 2, o.bag); }
-  // ears
-  px(c, 1, y0 - 2, 3, 3, B); px(c, 9, y0 - 2, 3, 3, B);
-  px(c, 2, y0 - 1, 1, 2, o.ear); px(c, 10, y0 - 1, 1, 2, o.ear);
-  // head
-  px(c, 0, y0, 13, 8, B); px(c, 1, y0 - 1, 11, 1, B);
-  px(c, 0, y0 + 7, 13, 1, D);
-  // muzzle
-  px(c, 4, y0 + 4, 5, 3, o.belly);
-  px(c, 6, y0 + 4, 1, 1, o.nose);
-  // eyes
-  px(c, 3, y0 + 2, 2, 3, EYE); px(c, 8, y0 + 2, 2, 3, EYE);
-  px(c, 3, y0 + 2, 1, 1, "#fff"); px(c, 8, y0 + 2, 1, 1, "#fff");
-  if (o.bow) { px(c, 9, y0 - 3, 4, 2, o.bow); px(c, 10, y0 - 2, 2, 1, "#a01d3a"); }
-  // whiskers
-  px(c, -1, y0 + 5, 2, 1, D); px(c, 12, y0 + 5, 2, 1, D);
-}
-
-// ---------- Character definitions ----------
+// ---------- Characters ----------
 const CHARACTERS = [
   {
     id: "natsu", name: "Natsu Dragneel", magic: "Fire Dragon Slayer", color: "#ff6a3d", speed: 1.25,
     quote: "I'm all fired up!", fx: "fire",
     look: {
-      hair: "#ff8db0", hairDark: "#d9607f", spiky: true, top: "#2a2233", sleeve: SKIN,
-      pants: "#efe3c8", legs: "#efe3c8", shoes: "#4a3022",
-      extra(c) {
-        px(c, 6, 12, 2, 6, SKIN); px(c, 4, 12, 1, 6, "#e8b64c"); px(c, 9, 12, 1, 6, "#e8b64c");
-        px(c, 4, 17, 6, 1, "#2a2233");
-      },
-      face(c) { // scarf
-        px(c, 3, 11, 8, 2, "#f6f2ea"); px(c, 4, 11, 1, 1, "#cfc6b4"); px(c, 6, 12, 1, 1, "#cfc6b4"); px(c, 8, 11, 1, 1, "#cfc6b4");
-        px(c, 10, 12, 2, 4, "#f6f2ea"); px(c, 11, 13, 1, 1, "#cfc6b4");
-      },
+      pal: { H: "#ff8fa8", h: "#d95b7c", j: "#ffc8d4", I: "#5d4a2a", F: "#f7f3ea", f: "#cfc4ae", V: "#2a2333", v: "#4a3e5a", G: "#e8b64a",
+             X: "#3a2e40", P: "#efe2c2", p: "#cdb98e", R: "#e0283c", L: "#efe2c2", l: "#cdb98e", Q: "#ffe1c6", q: "#efb592", S: "#7a4a2a", s: "#4e2c16" },
+      hair: { y: -4, rows: [
+        "......H.....H.......",
+        "..H...HH...HH...H...",
+        "..HH..HHH.HHHH.HH...",
+        "...HHHHHHHHHHHHHH.H.",
+        "..HHHHjjHHHHHHHHHHH.",
+        ".HHHHjjHHHHHHHjjHHHH",
+        "HHHHjHHHHHHHHHHHHHHH",
+        ".HHHHHHHHHHHHHHHHHHH",
+        "..HHHHHhHHHHHhHHHHH.",
+        "..HHhHH.HHHhH.HHhHH.",
+        "..HHh.Hh..HHh..HhHH.",
+        "..Hh...h...Hh...hHH.",
+        "..H..............hH.",
+        "..h...............h.",
+      ] },
+      torso: [
+        "..fFFfFFfF..",
+        ".FFfFFFfFFF.",
+        ".VVGKKKKGFf.",
+        ".VVGKKKkGFF.",
+        ".VvGKKKkGfF.",
+        ".VVGKKKkGFf.",
+        ".VvGKKKkGVF.",
+        ".VVGKKkkGVf.",
+        ".XXXXXXXXXX.",
+        ".PPPpPPPpPP.",
+        ".PPpPPPPPpP.",
+        ".PPPp..pPPP.",
+      ],
+      arm: ["KK", "KK", "RK", "Kk", "KK", "Kk", "KK", "kk"],
+      armR: ["VV", "VV", "Vv", "VV", "GG", "KK", "Kk", "kk"],
     },
   },
   {
     id: "lucy", name: "Lucy Heartfilia", magic: "Celestial Spirit Magic", color: "#ffd34a", speed: 1,
     quote: "Open, Gate of the Lion!", fx: "stars",
     look: {
-      hair: "#ffd84a", hairDark: "#e0ae2a", pony: true, ribbon: "#3d7cff", top: "#ffffff", sleeve: "#ffffff",
-      skirt: "#3d63c9", hem: "#2b4a9e", legs: SKIN, shoes: "#7a4a2a", eye: "#7a4a2a",
-      extra(c) { px(c, 6, 12, 2, 5, "#3d7cff"); px(c, 3, 17, 8, 1, "#e2b13c"); px(c, 10, 18, 1, 2, "#ffcf3c"); px(c, 3, 20, 3, 2, "#7a4a2a"); px(c, 8, 20, 3, 2, "#7a4a2a"); },
+      pal: { H: "#ffd95a", h: "#e0a52a", j: "#fff3aa", I: "#8a5a2a", T: "#ffffff", t: "#d3d9ea", U: "#3d6fe0", u: "#2a4cae", N: "#6b4428",
+             Y: "#ffcf3c", R: "#ff6fa8", L: "#ffe1c6", l: "#efb592", Q: "#a3643a", q: "#6e3e20", S: "#a3643a", s: "#6e3e20" },
+      back: { x: 0, y: 1, rows: [
+        "....hhhhhhhhhhhh....",
+        "...hhhhhhhhhhhhhh...",
+        "..hhhhhhhhhhhhhhhh..",
+        "..hhhhhhhhhhhhhhhh..",
+        "..hhhhhhhhhhhhhhhh..",
+        "..hhhhhhhhhhhhhhhh..",
+        "..hhhhhhhhhhhhhhhh..",
+        "..hhhhhhhhhhhhhhhh..",
+        "..hhhhhhhhhhhhhhhh..",
+        "..hhhhhhhhhhhhhhhh..",
+        "..hhhhhhhhhhhhhhhh..",
+        "..hhhhhhhhhhhhhhhh..",
+        "..hhh..........hhh..",
+        "..hh............hh..",
+        "..h..............h..",
+      ] },
+      hair: { y: -2, rows: [
+        ".....HHHHHHHH.......",
+        "...HHHHHjjHHHHH.UU..",
+        "..HHHHjjHHHHHHHHUuUH",
+        ".HHHHjHHHHHHHHHHHUHH",
+        ".HHHHHHHHHHHHHHHHHHH",
+        ".HHHHHHHHHHHHHHHHHHh",
+        ".HHHHHHHHHHHHHHHHHHh",
+        "..HHHhHHHHHhHHHHHHHh",
+        "..HHH.hHH.hHH.HhHH.H",
+        "..HH...h...h....HH.h",
+        "..HH............HH.h",
+        "..HH............HH..",
+        "..Hh............hH..",
+        "..H..............H..",
+      ] },
+      torso: [
+        "....kKKk....",
+        "..TTTTTTTT..",
+        ".TTTTUUTTTT.",
+        ".TTtTUUTtTT.",
+        ".TTTTUUTTTT.",
+        "..TTtUUtTT..",
+        "..TTTUUTTT..",
+        ".NNNNNNNNNN.",
+        ".UUUUUUUYUU.",
+        ".UuUUuUUYuU.",
+        "UUuUUuUUuUUU",
+        "UuUUuUUuUUuU",
+      ],
+      arm: ["TT", "KK", "Kk", "KK", "Kk", "KK", "Kk", "RK"],
+      armR: ["TT", "KK", "Kk", "KK", "Kk", "KK", "Kk", "KK"],
     },
   },
   {
     id: "gray", name: "Gray Fullbuster", magic: "Ice-Make Magic", color: "#7fd8ff", speed: 1.1,
     quote: "Ice-Make: Lance!", fx: "ice",
     look: {
-      hair: "#1f2a44", hairDark: "#121a2e", spiky: true, top: SKIN, sleeve: SKIN,
-      pants: "#2a2f45", legs: "#2a2f45", shoes: "#151826", eye: "#1f2a44",
-      extra(c) { px(c, 7, 12, 1, 3, "#c0c8d8"); px(c, 6, 15, 3, 1, "#c0c8d8"); px(c, 4, 13, 2, 2, "#3b5bd6"); px(c, 4, 17, 6, 1, "#8f97ab"); px(c, 6, 12, 2, 1, SKIN_D); },
+      pal: { H: "#243260", h: "#141c3a", j: "#4a64a8", I: "#2a3a6a", C: "#dfe6f2", c: "#8f99ad", M: "#3b5bd6", X: "#5a4636",
+             P: "#2e344e", p: "#1c2034", L: "#2e344e", l: "#1c2034", Q: "#2e344e", q: "#1c2034", S: "#1a1c28", s: "#0e0f18" },
+      hair: { y: -3, rows: [
+        "....H..H...H..H.....",
+        "...HH.HHH.HHH.HH.H..",
+        "..HHHHHHHHHHHHHHHH..",
+        ".HHHjjHHHHHHjjHHHHH.",
+        "HHHjjHHHHHHjjHHHHHHH",
+        "HHHHHHHHHHHHHHHHHHHH",
+        ".HHHHHHHHHHHHHHHHHH.",
+        ".HHHHhHHHHHHhHHHHHH.",
+        ".HHHh.HHHhHHH.hHHHH.",
+        "..HH..HHh.Hh..hH.HH.",
+        "..Hh...Hh..h...h..H.",
+        "..H....h..........h.",
+        "..h.................",
+      ] },
+      torso: [
+        "....kKKk....",
+        "..KKcKKcKK..",
+        ".KKKKccKKKk.",
+        ".KMMKKCKKKk.",
+        ".KMMKCCCKKk.",
+        ".KKKKKCKKKk.",
+        ".KKKkKKkKKk.",
+        ".KKKKKKKKkk.",
+        ".XXXXCXXXXX.",
+        ".PPPPcPPPPP.",
+        ".PPpPcPPpPP.",
+        ".PPPp..pPPP.",
+      ],
+      arm: ["KK", "KK", "Kk", "KK", "Kk", "KK", "Kk", "kk"],
     },
   },
   {
     id: "erza", name: "Erza Scarlet", magic: "Requip: The Knight", color: "#e3263b", speed: 1.05,
     quote: "Requip!", fx: "swords",
     look: {
-      hair: "#e3263b", hairDark: "#a8162a", long: true, longLen: 13, top: "#d6dbe3", sleeve: "#b8c0cc",
-      skirt: "#2f4fae", hem: "#22398a", legs: "#3a3a48", shoes: "#2a2a36", eye: "#6b3a2a",
-      extra(c) { px(c, 6, 13, 2, 4, "#4a6fd1"); px(c, 5, 14, 4, 1, "#4a6fd1"); px(c, 1, 11, 3, 2, "#9aa3b2"); px(c, 10, 11, 3, 2, "#9aa3b2"); px(c, 4, 12, 6, 1, "#eef1f5"); },
+      pal: { H: "#e3263b", h: "#9c1428", j: "#ff7070", I: "#6b3a2a", A: "#e4eaf3", a: "#a3aec2", X: "#3a5fcf", G: "#e6b84a", U: "#2f4fae", u: "#1f3a8a",
+             L: "#ffe1c6", l: "#efb592", Q: "#2c2c3a", q: "#1a1a26", S: "#2c2c3a", s: "#1a1a26" },
+      back: { x: 0, y: 0, rows: [
+        "....hhhhhhhhhhhh....",
+        "...hhhhhhhhhhhhhh...",
+        "..hhhhhhhhhhhhhhhh..",
+        ".hhhhhhhhhhhhhhhhhh.",
+        ".hHhhhhhhhhhhhhhhHh.",
+        ".hHhhhhhhhhhhhhhhHh.",
+        ".hHhhhhhhhhhhhhhhHh.",
+        ".hHhhhhhhhhhhhhhhHh.",
+        ".hHhhhhhhhhhhhhhhHh.",
+        ".hHhhhhhhhhhhhhhhHh.",
+        ".hHhhhhhhhhhhhhhhHh.",
+        ".hHhhhhhhhhhhhhhhHh.",
+        ".hHhhhhhhhhhhhhhhHh.",
+        ".hHhhhhhhhhhhhhhhHh.",
+        ".hHhhhhhhhhhhhhhhHh.",
+        ".hHhhhhhhhhhhhhhhHh.",
+        ".hHhhhhhhhhhhhhhhHh.",
+        ".hHhhhhhhhhhhhhhhHh.",
+        ".hHhhhhhhhhhhhhhhHh.",
+        ".hHhhhhhhhhhhhhhhHh.",
+        ".hhHhhhhhhhhhhhhHhh.",
+        "..hhhhhhhhhhhhhhhh..",
+        "..hh.hhh.hhhh.hhh...",
+        "....h..h....h..h....",
+      ] },
+      hair: { y: -2, rows: [
+        ".....HHHHHHHHH......",
+        "...HHHHHjjjHHHHH....",
+        "..HHHHjjHHHHHHHHH...",
+        ".HHHHjHHHHHHHHHHHH..",
+        ".HHHHHHHHHHHHHHHHHH.",
+        ".HHHHHHHHHHHHHHHHHH.",
+        ".HHHHHHHHHhHHHHHHHH.",
+        ".HHHHHHHHHHHHHHHHHH.",
+        ".HHHhHHHhHHHhHHHhHH.",
+        ".HHH.h..h...h..h.HH.",
+        ".HHH.............HH.",
+        ".HHH.............HH.",
+        ".HHh.............hH.",
+        ".HHh.............hH.",
+        ".HHh.............hH.",
+        "..Hh.............hH.",
+        "..Hh.............hH.",
+        "..HH.............HH.",
+        "..HH.............HH.",
+        "..Hh.............hH.",
+        "..H...............H.",
+      ] },
+      torso: [
+        "....kKKk....",
+        ".AAAAAAAAAa.",
+        ".AAAAXXAAAa.",
+        ".AAAXXXXAAa.",
+        ".AAAAXXAAAa.",
+        ".AAAAXXAAaa.",
+        "..AAAXXAaa..",
+        "..GGGGGGGG..",
+        ".UUUUUUUUUU.",
+        ".UuUUuUUuUU.",
+        "UUuUUuUUuUUU",
+        "UuUUuUUuUUuU",
+      ],
+      arm: ["AA", "aA", "Aa", "KK", "Kk", "AA", "aA", "KK"],
     },
   },
   {
     id: "jellal", name: "Jellal Fernandes", magic: "Heavenly Body Magic", color: "#4a7dff", speed: 1.05,
     quote: "Meteor!", fx: "meteor",
     look: {
-      hair: "#3f6fe0", hairDark: "#2a4fae", part: true, top: "#2b2f52", sleeve: "#20243f",
-      pants: "#1a1d33", legs: "#1a1d33", shoes: "#111326", eye: "#3a2a2a",
-      cloak: "#20243f", trim: "#d8b04a",
-      extra(c) { px(c, 4, 12, 6, 1, "#e8e2d2"); px(c, 6, 13, 2, 5, "#e8e2d2"); },
-      face(c) { px(c, 10, 5, 1, 6, "#d1232a"); px(c, 9, 6, 1, 1, "#d1232a"); px(c, 9, 10, 1, 1, "#d1232a"); },
+      pal: { H: "#3f6fe0", h: "#2a4dae", j: "#8aaaff", I: "#5a3e2e", T: "#d1232a", C: "#262a52", c: "#14162e", G: "#d8b04a", Z: "#ece6d6", z: "#bcb5a3",
+             D: "#3a3550", d: "#25213a", L: "#2a2a40", l: "#1c1c2e", Q: "#2a2a40", q: "#1c1c2e", S: "#15151f", s: "#0c0c14" },
+      back: { x: 2, y: 15, rows: [
+        ".cccccccccccccc.",
+        ".cccccccccccccc.",
+        ".cccccccccccccc.",
+        ".cccccccccccccc.",
+        ".cccccccccccccc.",
+        ".cccccccccccccc.",
+        ".cccccccccccccc.",
+        ".cccccccccccccc.",
+        ".cccccccccccccc.",
+        ".cccccccccccccc.",
+        "cccccccccccccccc",
+        "cccccccccccccccc",
+        "cccccccccccccccc",
+        "cccccccccccccccc",
+        "cccccccccccccccc",
+        "cccccccccccccccc",
+        "GGGGGGGGGGGGGGGG",
+      ] },
+      hair: { y: -2, rows: [
+        "......H..H..H.......",
+        "....HHHHHHHHHHH.....",
+        "...HHHjjHHHHHHHH....",
+        "..HHHjHHHHHHHHHHHH..",
+        ".HHHHHHHHHHHHHHHHHH.",
+        ".HHHHHHHHHHHHHHHHHH.",
+        ".HHHHHHHhHHHHHHHHHH.",
+        "..HHHHHh.hHHHHHhHH..",
+        "..HHHh...hHHh..hHH..",
+        "..HH......Hh....HH..",
+        "..Hh.............H..",
+        "..h..............h..",
+      ] },
+      over: { x: 3, y: 6, rows: ["TT.", ".T.", ".T.", "...", "...", ".T.", "TT.", "T.."] },
+      torso: [
+        "...ZZZZZZ...",
+        ".CZZzZZzZZC.",
+        ".CCzZZZZzCC.",
+        ".CCCGDDGCCC.",
+        ".CcCGDDGCcC.",
+        ".CCCGDDGCCC.",
+        ".CcCGDDGCcC.",
+        ".CCCGddGCCC.",
+        ".CcCGDDGCcC.",
+        ".CCCGDDGCCC.",
+        "CCcCGDDGCcCC",
+        "CcCCGddGCCcC",
+      ],
+      arm: ["CC", "CC", "Cc", "CC", "Cc", "GG", "KK", "kk"],
     },
   },
   {
     id: "wendy", name: "Wendy Marvell", magic: "Sky Dragon Slayer", color: "#6fe3c8", speed: 0.95,
     quote: "Sky Dragon's Roar!", fx: "wind",
     look: {
-      hair: "#2d56c8", hairDark: "#1f3d94", twin: true, tie: "#ffd84a", top: "#7fd1c9", sleeve: "#ffffff",
-      skirt: "#ffffff", hem: "#4aa8a0", legs: SKIN, shoes: "#d86a8a", eye: "#6b4a2b", sideLen: 7,
-      extra(c) { px(c, 4, 12, 6, 1, "#4aa8a0"); px(c, 6, 14, 2, 1, "#ffd84a"); },
+      pal: { H: "#2f5bd0", h: "#1d3a8e", j: "#7a9cff", I: "#6b4a2b", Y: "#ffd84a", T: "#4fc6b8", t: "#2f9a8e", Z: "#ffffff", z: "#d6dde8",
+             L: "#ffe1c6", l: "#efb592", Q: "#ffe1c6", q: "#efb592", S: "#ef7fa0", s: "#c75a7d" },
+      back: { x: 0, y: 0, rows: [
+        "....hhhhhhhhhhhh....",
+        "...hhhhhhhhhhhhhh...",
+        "..hhhhhhhhhhhhhhhh..",
+        ".hhhhhhhhhhhhhhhhhh.",
+        "hhhhhhhhhhhhhhhhhhhh",
+        "hHhhhhhhhhhhhhhhhhHh",
+        "hHhhhhhhhhhhhhhhhhHh",
+        "hHhhhhhhhhhhhhhhhhHh",
+        "hHhhhhhhhhhhhhhhhhHh",
+        "hHhhhhhhhhhhhhhhhhHh",
+        "hHh..............hHh",
+        "hHh..............hHh",
+        "hHh..............hHh",
+        "hHh..............hHh",
+        "hHh..............hHh",
+        "hHh..............hHh",
+        "hHh..............hHh",
+        "hHh..............hHh",
+        "hHh..............hHh",
+        "hHh..............hHh",
+        "hHh..............hHh",
+        "hHh..............hHh",
+        ".Hh..............hH.",
+        ".hh..............hh.",
+        "..h..............h..",
+      ] },
+      hair: { y: -2, rows: [
+        ".....HHHHHHHHH......",
+        "...HHHHHjjHHHHHH....",
+        "..HHHHjjHHHHHHHHH...",
+        ".HHHHjHHHHHHHHHHHH..",
+        "YYHHHHHHHHHHHHHHHHYY",
+        "YHHHHHHHHHHHHHHHHHHY",
+        ".HHHHHHHHHHHHHHHHHH.",
+        ".HHHhHHHHhHHHHhHHHH.",
+        "..HHHhHH.hHH.hHHHH..",
+        "..HH..h...h...h.HH..",
+        "..HH............HH..",
+        "..Hh............hH..",
+        "..Hh............hH..",
+        "..H..............H..",
+      ] },
+      torso: [
+        "....kKKk....",
+        "..TTTZZTTT..",
+        ".TTTZYYZTTT.",
+        ".TTTTZZTTtT.",
+        "..TTTTTTtt..",
+        "..TTTTTTTt..",
+        "..TTTTTTtt..",
+        "..ZZZZZZZZ..",
+        ".ZZzZZzZZzZ.",
+        ".ZZZZzZZZZZ.",
+        "ZzZZZZzZZZzZ",
+        "TTTTTTTTTTTT",
+      ],
+      arm: ["ZZ", "Zz", "KK", "Kk", "KK", "Kk", "KK", "kk"],
     },
   },
   {
     id: "happy", name: "Happy", magic: "Aera (Wings)", color: "#5bb8ff", speed: 1.15, cat: true, canFly: true,
     quote: "Aye sir!", fx: "fish",
-    look: { body: "#5bb8ff", dark: "#3a8fd6", belly: "#ffffff", ear: "#3a8fd6", nose: "#ff7aa8", bag: "#3fae5a", tailTip: "#ffffff" },
+    look: {
+      pal: { B: "#5bb8ff", d: "#3a8ad0", j: "#9ad6ff", N: "#ff6f9a", G: "#3fae5a", g: "#27803e" },
+      body: [
+        ".BB..........BB.",
+        ".BdB........BdB.",
+        ".BddBBBBBBBBddB.",
+        "BBBBBBBBBBBBBBBB",
+        "BBBjjBBBBBBBBBBB",
+        "BBBBBBBBBBBBBBBB",
+        "BBBEEEBBBBEEEBBB",
+        "BBBWEEBBBBWEEBBB",
+        "BBBEEEBBBBEEEBBB",
+        "dBBBBWWWWWWBBBBd",
+        "dBBBWWWNNWWWBBBd",
+        ".dBBWWWWWWWWBBd.",
+        "..dBBWWmmWWBBd..",
+        "...ddBBBBBBdd...",
+        "....BBWWWWBB..W.",
+        "...gGBWWWWBBB.B.",
+        "...GGGWWWWBBBB..",
+        "...GgGWWWWWBB...",
+        "....BBWWWWBBB...",
+        ".....BBBBBB.....",
+      ],
+      feet: "B",
+    },
   },
   {
     id: "carla", name: "Carla", magic: "Aera (Wings)", color: "#ff8fb6", speed: 1.05, cat: true, canFly: true,
     quote: "Honestly, you tomcat!", fx: "sparkle",
-    look: { body: "#fbf8f4", dark: "#d9d2c8", belly: "#ffffff", ear: "#ffb3c8", nose: "#ff7aa8", dress: "#ff8fb6", dressDark: "#e0618f", bow: "#e23b5a", tailTip: "#fbf8f4" },
+    look: {
+      pal: { B: "#fbf8f4", d: "#d2c8bd", n: "#ffb3c8", N: "#ff7aa8", P: "#ff8fb6", p: "#d95a88", Z: "#ffffff", R: "#e23b5a", r: "#a81d3a" },
+      body: [
+        ".BB..........BB.",
+        ".BnB........BnB.",
+        ".BnnBBBBBBBBnnB.",
+        "BBBBBBBBBBBBBBBB",
+        "BBBBBBBBBBBBBBBB",
+        "BBBBBBBBBBBBBBBB",
+        "BBBEEEBBBBEEEBBB",
+        "BBBWEEBBBBWEEBBB",
+        "BBBEEEBBBBEEEBBB",
+        "dBBBBBBBBBBBBBBd",
+        "dBBBBBBNNBBBBBBd",
+        ".dBBBBBBBBBBBBd.",
+        "..dBBBBmmBBBBd..",
+        "...ddBBBBBBdd...",
+        "....PZZZZZZP..B.",
+        "...PPPZZZZPPPRBR",
+        "...PpPPPPPPpPrRr",
+        "..PPPpPPPPpPPP..",
+        "..PpPPpPPpPPpP..",
+        "....dBB..BBd....",
+      ],
+      feet: "B",
+    },
   },
 ];
 
-// ---------- Sprite cache with outline ----------
-const spriteCache = new Map();
-function makeCanvas(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
+const CAT_FEET = {
+  stand: "....BBB..BBB....",
+  L: ".........BBB....",
+  R: "....BBB.........",
+  fly: ".....BB..BB.....",
+};
+const WING_UP = ["W.......", "WW......", "WWW.....", ".WWWW...", "..wWWWWW", "....wwWW"];
+const WING_DN = ["....wwWW", "..wWWWWW", ".WWWW...", "WWW.....", "WW......", "W......."];
+const WING_PAL = { W: "#ffffff", w: "#c8d4ea" };
 
-function getSprite(ch, frame, flying, t) {
-  const flap = ch.cat && flying ? Math.floor(t / 120) % 2 : 0;
-  const key = `${ch.id}|${frame}|${flying ? 1 : 0}|${flap}`;
+// ---------- drawing ----------
+function closeEyes(c, pal, spots, w, happy) {
+  spots.forEach(([x, y]) => {
+    c.fillStyle = pal.K || pal.B; c.fillRect(OX + x, OY + y, w, 3);
+    c.fillStyle = BASE_PAL.E;
+    if (happy) { c.fillRect(OX + x + (w > 2 ? 1 : 0), OY + y, w > 2 ? 1 : 2, 1); c.fillRect(OX + x, OY + y + 1, 1, 1); c.fillRect(OX + x + w - 1, OY + y + 1, 1, 1); }
+    else c.fillRect(OX + x, OY + y + 2, w, 1);
+  });
+}
+
+function drawHuman(c, ch, o) {
+  const L = ch.look, pal = L._pal || (L._pal = Object.assign({}, BASE_PAL, L.pal));
+  const dy = o.dy || 0, sw = o.pose === "L" ? 1 : o.pose === "R" ? -1 : 0;
+  if (L.back) blit(c, L.back.rows, L.back.x, L.back.y + dy, pal);
+  blit(c, LEGS[o.pose] || LEGS.stand, 0, 26, pal);
+  blit(c, L.arm, 3, 15 + dy + sw, pal);
+  blit(c, L.armR || L.arm, 15, 15 + dy - sw, pal, true);
+  blit(c, FACE, 0, 3 + dy, pal);
+  if (o.blink || o.happy) closeEyes(c, pal, [[5, 8 + dy], [12, 8 + dy]], 3, o.happy);
+  blit(c, L.torso, 4, 14 + dy, pal);
+  blit(c, L.hair.rows, 0, L.hair.y + dy, pal);
+  if (L.over) blit(c, L.over.rows, L.over.x, L.over.y + dy, pal);
+}
+
+function drawCat(c, ch, o) {
+  const L = ch.look, pal = L._pal || (L._pal = Object.assign({}, BASE_PAL, L.pal));
+  const dy = o.dy || 0;
+  if (o.fly) {
+    const w = o.flap ? WING_DN : WING_UP, wy = (o.flap ? 26 : 21) + dy;
+    blit(c, w, -2, wy, WING_PAL);
+    blit(c, w, 14, wy, WING_PAL, true);
+  }
+  blit(c, [CAT_FEET[o.fly ? "fly" : o.pose] || CAT_FEET.stand], 2, 32, pal);
+  blit(c, L.body, 2, 12 + dy, pal);
+  if (o.blink || o.happy) closeEyes(c, pal, [[5, 18 + dy], [12, 18 + dy]], 3, o.happy);
+}
+
+// shaded outline: each edge pixel takes a deep, purple-shifted shade of the pixel it touches
+function finishSprite(raw, amb) {
+  const w = raw.width, h = raw.height, rc = raw.getContext("2d");
+  const src = rc.getImageData(0, 0, w, h), d = src.data, out = new ImageData(w, h), o = out.data;
+  o.set(d);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    if (d[i + 3]) continue;
+    let best = -1, bl = 1e9;
+    for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+      const xx = x + dx, yy = y + dy;
+      if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+      const j = (yy * w + xx) * 4;
+      if (!d[j + 3]) continue;
+      const l = d[j] * 0.3 + d[j + 1] * 0.59 + d[j + 2] * 0.11;
+      if (l < bl) { bl = l; best = j; }
+    }
+    if (best < 0) continue;
+    o[i] = d[best] * 0.26 + 16; o[i + 1] = d[best + 1] * 0.2 + 8; o[i + 2] = d[best + 2] * 0.28 + 30; o[i + 3] = 255;
+  }
+  if (amb && (amb[0] !== 1 || amb[1] !== 1 || amb[2] !== 1)) {
+    for (let i = 0; i < o.length; i += 4) { o[i] *= amb[0]; o[i + 1] *= amb[1]; o[i + 2] *= amb[2]; }
+  }
+  const s = makeCanvas(w, h);
+  s.getContext("2d").putImageData(out, 0, 0);
+  return s;
+}
+
+// ---------- cache ----------
+const spriteCache = new Map();
+// o: { pose: "stand"|"L"|"R", dy, blink, happy, fly, flap, amb:[r,g,b] }
+function getSprite(ch, o = {}) {
+  const amb = o.amb || [1, 1, 1];
+  const key = `${ch.id}|${o.pose || "stand"}|${o.dy || 0}|${o.blink ? 1 : 0}|${o.happy ? 1 : 0}|${o.fly ? 1 : 0}|${o.flap ? 1 : 0}|${amb.join(",")}`;
   let s = spriteCache.get(key);
   if (s) return s;
   const raw = makeCanvas(SPR_W, SPR_H), rc = raw.getContext("2d");
-  if (ch.cat) drawCat(rc, ch.look, frame, flying, t);
-  else drawHuman(rc, ch.look, frame);
-  // outline
-  const sil = makeCanvas(SPR_W, SPR_H), sc = sil.getContext("2d");
-  sc.drawImage(raw, 0, 0);
-  sc.globalCompositeOperation = "source-in";
-  sc.fillStyle = "#1a0f2e"; sc.fillRect(0, 0, SPR_W, SPR_H);
-  s = makeCanvas(SPR_W, SPR_H);
-  const out = s.getContext("2d");
-  [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => out.drawImage(sil, dx, dy));
-  out.drawImage(raw, 0, 0);
+  if (ch.cat) drawCat(rc, ch, o); else drawHuman(rc, ch, o);
+  s = finishSprite(raw, amb);
   spriteCache.set(key, s);
   return s;
 }
 
 // Head-only icon for roster buttons
 function makeIcon(ch, size = 44) {
-  const s = getSprite(ch, 0, false, 0);
+  const s = getSprite(ch, {});
   const c = makeCanvas(size, size), x = c.getContext("2d");
   x.imageSmoothingEnabled = false;
-  const crop = ch.cat ? { sx: 3, sy: 9, sw: 20, sh: 20 } : { sx: 4, sy: 0, sw: 18, sh: 18 };
+  const crop = ch.cat ? { sx: OX + 1, sy: OY + 11, sw: 18, sh: 18 } : { sx: OX - 1, sy: OY - 4, sw: 22, sh: 22 };
   x.drawImage(s, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, size, size);
   return c;
 }

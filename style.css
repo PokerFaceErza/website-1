@@ -13,6 +13,7 @@ button { font: inherit; color: inherit; cursor: pointer; border: none; backgroun
 
 #world { position: fixed; inset: 0; image-rendering: pixelated; cursor: pointer; }
 #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+body::after { content: ""; position: fixed; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(ellipse at 50% 42%, transparent 60%, rgba(10, 5, 30, .32) 100%); }
 #flash.go { animation: flash .6s ease-out; }
 @keyframes flash { 0% { opacity: .85; } 100% { opacity: 0; } }
 

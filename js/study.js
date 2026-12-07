@@ -156,7 +156,7 @@ const study = (() => {
       const who = [...actors].sort(() => Math.random() - 0.5).slice(0, 3);
       who.forEach((a, i) => setTimeout(() => {
         a.jump = 1;
-        tossHearts(a.x, a.y - 30 - a.alt);
+        tossHearts(a.x, a.y - 40 - a.alt);
         say(a, list[i % list.length], 3000);
       }, i * 350));
       // finishing a whole round of 4 = fireworks from everyone
